@@ -4,8 +4,6 @@
 
 An executive sales and operations dashboard for Burger Town's point-of-sale data: 300,000 line-item records covering 110,478 distinct orders from 17 Jun 2025 to 16 Jun 2026. It is built with Next.js (App Router), TypeScript, Tailwind CSS, Recharts and a read-only embedded SQLite database.
 
-![Dashboard screenshot](docs/screenshot.png)
-
 ## Features
 
 - **KPIs:** total revenue, total orders, line records, items sold and average order value (AOV).
@@ -101,9 +99,6 @@ Browser ──► /api/analytics?filters… ──► default JSON (no filters) 
 - Repeated queries are served from the response cache.
 - The header badge shows "Precomputed" for the default view and the measured SQL time for filtered views.
 
-<!-- Add your measured numbers here, e.g.:
-Observed on the deployed app: default view ~___ ms, filtered view ~___ ms (SQL time shown in the UI badge). -->
-
 ## Deployment
 
 Deployed on Vercel with the Next.js preset.
@@ -118,4 +113,29 @@ Deployed on Vercel with the Next.js preset.
 burgtown-analytics/
 ├── data/
 │   ├── default_analytics.json   # precomputed all-data day/month payloads
-│   └── pos_data.db              # indexed SQLite
+│   └── pos_data.db              # indexed SQLite snapshot
+├── scripts/
+│   └── etl.py                   # Excel → SQLite + snapshot generator
+├── src/
+│   ├── app/
+│   │   ├── api/analytics/route.ts   # cached, parameterized analytics endpoint
+│   │   ├── globals.css
+│   │   ├── layout.tsx
+│   │   └── page.tsx                 # dashboard page
+│   ├── components/
+│   │   ├── analytics-charts.tsx
+│   │   ├── filter-bar.tsx
+│   │   └── items-table.tsx
+│   └── lib/analytics-types.ts
+├── data.xlsx                    # source workbook
+├── requirements.txt
+├── package.json
+└── README.md
+```
+
+## Possible Next Steps
+
+- Move to a hosted database (e.g. PostgreSQL) with an incremental ETL if the data becomes live rather than a snapshot.
+- Add authentication and per-outlet access control.
+- Add automated tests for the aggregate queries and a scheduled job to refresh the snapshot.
+- Add AI-generated narrative insights on top of the aggregates.
