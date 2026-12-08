@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink: #1c2927;
+  --muted: #66736e;
+  --paper: #f6f7f3;
+  --line: #e4e9e2;
+  --green: #176b55;
+  --lime: #d8ed6a;
+  --coral: #e78162;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: var(--font-geist-sans), sans-serif; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+
+.dashboard-shell {
+  min-height: 100vh;
+  background-image: radial-gradient(circle at 5% 0%, rgba(216, 237, 106, .14), transparent 25rem),
+    linear-gradient(135deg, rgba(23, 107, 85, .025) 25%, transparent 25%, transparent 50%, rgba(23, 107, 85, .025) 50%, rgba(23, 107, 85, .025) 75%, transparent 75%, transparent);
+  background-size: auto, 22px 22px;
+}
+.page-width { width: min(1440px, calc(100% - 56px)); margin: 0 auto; }
+.filter-select { position: relative; min-width: 144px; }
+.filter-select summary { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--ink); font-size: 12px; font-weight: 600; list-style: none; cursor: pointer; }
+.filter-select summary::-webkit-details-marker { display: none; }
+.filter-menu { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: max(100%, 210px); max-height: 280px; overflow: auto; padding: 7px; border: 1px solid var(--line); border-radius: 7px; background: white; box-shadow: 0 12px 30px rgba(28, 41, 39, .13); }
+.filter-option { display: flex; align-items: center; gap: 9px; padding: 9px 8px; border-radius: 4px; color: var(--ink); font-size: 12px; cursor: pointer; }
+.filter-option:hover { background: #f2f5ee; }
+.filter-option input { accent-color: var(--green); }
+.date-input { height: 42px; width: 142px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: white; font-size: 12px; }
+.chart-tooltip { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 10px 12px; box-shadow: 0 8px 24px rgba(28, 41, 39, .1); font-size: 12px; }
+.chart-tooltip p { margin: 4px 0 0; }
+.sort-button { display: inline-flex; align-items: center; gap: 4px; color: inherit; font-size: inherit; font-weight: inherit; }
+
+@media (max-width: 760px) {
+  .page-width { width: min(100% - 28px, 1440px); }
+  .filter-select { min-width: calc(50% - 6px); flex: 1; }
+  .date-input { width: calc(50% - 6px); flex: 1; }
+}
