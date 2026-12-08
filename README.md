@@ -1,6 +1,6 @@
 # Burger Town Analytics
 
-**Live dashboard:** [`https://your-vercel-deployment-url.vercel.app`](https://burgertown-ba.vercel.app/) (replace after deployment)
+**Live dashboard:** [`https://burgertown-ba.vercel.app/`](https://burgertown-ba.vercel.app/)
 
 Executive sales and operations dashboard for Burger Town's 300,000-row point-of-sale snapshot. It uses Next.js App Router, TypeScript, Tailwind CSS, Recharts, and a read-only embedded SQLite database.
 
