@@ -1,90 +1,121 @@
 # Burger Town Analytics
 
-**Live dashboard:** [`https://burgertown-ba.vercel.app/`](https://burgertown-ba.vercel.app/)
+**Live dashboard:** [https://burgertown-ba.vercel.app/](https://burgertown-ba.vercel.app/)
 
-Executive sales and operations dashboard for Burger Town's 300,000-row point-of-sale snapshot. It uses Next.js App Router, TypeScript, Tailwind CSS, Recharts, and a read-only embedded SQLite database.
+An executive sales and operations dashboard for Burger Town's point-of-sale data: 300,000 line-item records covering 110,478 distinct orders from 17 Jun 2025 to 16 Jun 2026. It is built with Next.js (App Router), TypeScript, Tailwind CSS, Recharts and a read-only embedded SQLite database.
+
+![Dashboard screenshot](docs/screenshot.png)
+
+## Features
+
+- **KPIs:** total revenue, total orders, line records, items sold and average order value (AOV).
+- **Visualizations:** revenue and order trend (area, daily or monthly), outlet performance (bar), order-type and payment-mix (donut), hourly order distribution (bar), menu category revenue (bar) and a top-items table.
+- **Filters:** date range, outlet, menu category, order type and settlement, all multi-select, plus daily/monthly trend granularity.
+- **Automated insights:** leading outlet, top category, busiest hour, and filtered AOV compared with the all-time baseline.
+- **Export:** download the current filtered view as CSV.
+- **Responsive layout** for desktop and mobile.
+
+## Tech Stack
+
+| Layer | Choice |
+|---|---|
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS |
+| Charts | Recharts |
+| Backend | Next.js Route Handler (Node.js runtime) |
+| Database | SQLite via `better-sqlite3` (read-only) |
+| ETL | Python (pandas, openpyxl) |
+| Hosting | Vercel |
 
 ## Local Setup
 
-Prerequisites: Node.js 20.9+, npm, and Python 3.10+.
+Prerequisites: Node.js 20.9+, npm and Python 3.10+.
 
 1. Install the Python ETL dependencies:
 
-   ```powershell
+   ```bash
    python -m pip install -r requirements.txt
    ```
 
 2. Build the SQLite snapshot from `data.xlsx`:
 
-   ```powershell
+   ```bash
    python scripts/etl.py
    ```
 
-   The command writes `data/pos_data.db` and `data/default_analytics.json`, normalizes the source columns, derives date/hour/revenue fields, creates the query indexes, runs `ANALYZE`, and precomputes the all-data day/month views.
+   This writes `data/pos_data.db` and `data/default_analytics.json`. It normalizes column names, derives date, month, hour and revenue fields, creates the query indexes, runs `ANALYZE`, and precomputes the all-data day and month views.
+
+   The generated files are already committed, so you can skip steps 1 and 2 unless you want to rebuild from the workbook.
 
 3. Install JavaScript dependencies and start the dashboard:
 
-   ```powershell
+   ```bash
    npm install
    npm run dev
    ```
 
-4. Open [http://localhost:3000](http://localhost:3000). Run `npm run typecheck` and `npm run build` to validate a production build.
+4. Open [http://localhost:3000](http://localhost:3000).
 
-The workbook is intentionally not required at runtime. Keep both generated files in the deployment artifact: the API serves the precomputed unfiltered view immediately and uses SQLite for filtered requests. `next.config.ts` adds both files to the `/api/analytics` serverless function's traced files.
+Validate a production build with `npm run typecheck` and `npm run build`.
 
 ## Architecture & Data Decisions
 
-`data.xlsx` is ingested once by `scripts/etl.py` into `data/pos_data.db`; the ETL also writes compact day/month aggregate payloads for the initial all-data view. Parsing Excel on every dashboard request would repeatedly pay roughly 8–12 seconds of workbook loading and conversion overhead. A hosted database would add network latency, connection-pooling limits, and recurring service/hosting costs for a static 300K-row snapshot. An indexed, local SQLite file keeps filtered analytics self-contained, while the precomputed snapshot avoids rescanning every line for the initial dashboard.
+```text
+data.xlsx ──► scripts/etl.py ──► data/pos_data.db (indexed SQLite)
+                         └─────► data/default_analytics.json (precomputed all-data view)
 
-The API opens `better-sqlite3` with `readonly: true` and `query_only = ON`. Filter values are bound parameters; only the `day`/`month` grouping expression is selected from a fixed allowlist. The process keeps a small TTL/LRU response cache, and responses include shared-cache headers. Indexes support date, outlet/date, menu-group/date, and order-type/date predicates.
+Browser ──► /api/analytics?filters… ──► default JSON (no filters)  or  SQLite (filtered)
+```
 
-The API computes aggregate results for KPIs, time series, outlet and category performance, top items, order/payment mix, and hourly distribution. The browser provides bounded date inputs, multi-value filters, trend granularity, item search/sort, CSV export, and filtered-versus-all-time AOV insights.
+**Approach.** The Excel workbook is ingested once by `scripts/etl.py` into an indexed SQLite file. The workbook is not needed at runtime.
+
+**Why not read the Excel file directly?** Loading and converting the workbook takes roughly 8–12 seconds, and doing that on every dashboard request would make the app unusable.
+
+**Why SQLite instead of a hosted database?** The data is a static 300K-row snapshot. A hosted database (PostgreSQL, MySQL) would add network latency, connection-pool limits and recurring cost without any benefit for read-only analytics. An embedded SQLite file ships with the deployment, has no external dependencies and answers indexed aggregate queries in milliseconds.
+
+**Why precompute the default view?** Most visits start with no filters. The ETL stores that payload (daily and monthly) as JSON, so the first load needs no database scan at all. Filtered requests fall through to SQLite.
+
+**Query layer.**
+- The API opens the database with `readonly: true` and `query_only = ON`.
+- Filter values are bound parameters. Only the daily/monthly grouping column is chosen, from a fixed allowlist, so there is no SQL injection surface.
+- Filter values are validated against the known option lists before use. Date ranges are clamped to the data bounds.
+- Indexes cover date, outlet + date, menu group + date, and order type + date.
+- The server keeps a small LRU/TTL response cache (48 entries, 60 s), and responses carry `s-maxage` and `stale-while-revalidate` headers.
+
+**Client.** Filter changes are debounced (140 ms) and in-flight requests are aborted when a newer one starts, so the UI stays responsive while users adjust filters.
 
 ## Data Assumptions & Trade-offs
 
-- This is a read-only point-in-time snapshot, not a transactional order system. New POS activity requires regenerating and redeploying the database.
-- Source rows are line items, not orders. `COUNT(DISTINCT billno)` is used for order counts and AOV; `COUNT(*)` is used for line records.
-- Revenue is `price * quantity`. The 8,611 zero-priced `Dip - BBQ` and `Dip - Mayo` rows are complimentary add-ons: they contribute to item quantities and line counts, but not revenue. The dashboard discloses this treatment.
-- Item leaderboard unit price uses the maximum observed line price for that item. Revenue is aggregated from line-level price times quantity.
-- SQL execution timing is an observed request duration, not a hard latency guarantee; serverless cold starts and platform conditions can exceed the target. Indexing and warm-instance caching reduce repeat-query work.
-- `better-sqlite3` is a native Node module. Vercel must build it for its Node runtime; test deployments with the same Node major version used locally.
+- **Line items vs orders.** Each row is a line item. Order counts and AOV use `COUNT(DISTINCT billno)`. "Line records" uses `COUNT(*)`.
+- **Revenue** is `price × quantity` per line, summed.
+- **Complimentary items.** 8,611 rows for `Dip - BBQ` and `Dip - Mayo` have a price of zero. They count toward units and line records but add no revenue. The dashboard states this in the UI.
+- **Item unit price.** The top-items table shows the maximum observed price for each item. Revenue is always summed from line-level values.
+- **Snapshot, not live data.** The database is a point-in-time snapshot. New POS activity requires re-running the ETL and redeploying.
+- **Serverless caveats.** The response cache lives in memory per instance, so cold starts and separate instances do not share it. Query timing shown in the UI is an observed value, not a guarantee.
+- **Native module.** `better-sqlite3` is a native Node module, so deployments must build it for the platform's Node runtime (Node 20+).
+- **Single brand.** The dataset contains one brand, so brand is not offered as a filter.
+
+## Performance
+
+- The unfiltered dashboard is served from precomputed JSON with no database scan.
+- Filtered queries run against indexed columns in a memory-mapped, read-only SQLite file.
+- Repeated queries are served from the response cache.
+- The header badge shows "Precomputed" for the default view and the measured SQL time for filtered views.
+
+<!-- Add your measured numbers here, e.g.:
+Observed on the deployed app: default view ~___ ms, filtered view ~___ ms (SQL time shown in the UI badge). -->
 
 ## Deployment
 
-Import the repository into Vercel, select the Next.js preset, and deploy. Commit `data/pos_data.db` so the tracing include can bundle it with the API route. The workbook is source-only and may remain local if the deployment uses an already-created database; include it in Git only if publication is intended. Set the project Node.js version to 20 or newer. After deployment, replace the live URL placeholder at the top of this README.
+Deployed on Vercel with the Next.js preset.
+
+- `next.config.ts` lists `better-sqlite3` as an external package and uses `outputFileTracingIncludes` to bundle `data/pos_data.db` and `data/default_analytics.json` into the `/api/analytics` serverless function.
+- Both generated data files are committed to the repository so Vercel can package them.
+- Set the project's Node.js version to 20 or newer.
 
 ## Repository Layout
 
 ```text
-burger_town_analytics/
-├── .gitignore
+burgtown-analytics/
 ├── data/
-│   ├── default_analytics.json
-│   └── pos_data.db
-├── scripts/
-│   └── etl.py
-├── src/
-│   ├── app/
-│   │   ├── api/analytics/route.ts
-│   │   ├── globals.css
-│   │   ├── layout.tsx
-│   │   └── page.tsx
-│   ├── components/
-│   │   ├── analytics-charts.tsx
-│   │   ├── filter-bar.tsx
-│   │   └── items-table.tsx
-│   └── lib/analytics-types.ts
-├── data.xlsx
-├── eslint.config.mjs
-├── next-env.d.ts
-├── next.config.ts
-├── package-lock.json
-├── package.json
-├── postcss.config.mjs
-├── README.md
-├── requirements.txt
-├── tailwind.config.ts
-└── tsconfig.json
-```
-
+│   ├── default_analytics.json   # precomputed all-data day/month payloads
+│   └── pos_data.db              # indexed SQLite
