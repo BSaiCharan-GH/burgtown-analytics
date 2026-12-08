@@ -88,12 +88,3 @@ burger_town_analytics/
 └── tsconfig.json
 ```
 
-## Suggested Atomic Git Commit Plan
-
-1. `chore: scaffold Next.js analytics application` — package/configuration, Tailwind, and base layout.
-2. `data: add repeatable POS workbook ETL` — pandas pipeline and SQLite index generation.
-3. `api: add cached read-only SQLite analytics endpoint` — parameterized filters and aggregate response contract.
-4. `feat: add interactive Burger Town analytics dashboard` — filters, charts, table, insights, and CSV export.
-5. `docs: document setup and analytics assumptions` — local setup, architecture, trade-offs, and deployment notes.
-
-Keep the database and workbook inclusion choice consistent with the dataset's publication/privacy requirements before pushing a public repository.
